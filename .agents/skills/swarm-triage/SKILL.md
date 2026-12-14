@@ -18,7 +18,7 @@ Cuando se cierre un Issue o se mergee un PR bloqueante:
    - Comenta en el Issue mencionando al *Human Owner*: `gh issue comment <ISSUE> --body "Dependencias resueltas. Issue desbloqueado y movido a Ready para @<human-owner>."`
 
 ## Flujo B: Respuesta a Feedback de PR o Fallos de CI
-Cuando un PR en `In Review` reciba comentarios de `CODEOWNERS` o falle `verify` / `scope-lock-check`:
+Cuando un PR en `In Review` reciba comentarios de `CODEOWNERS` o falle `verify` / `scope-lock-check` / `pr-size-check` / `secret-scan`:
 1. Lee los comentarios y checks del PR:
    `gh pr view <PR_NUM> --json reviews,comments,statusCheckRollup`
 2. Verifica si la correccion solicitada cae dentro del `Scope Lock` del Issue vinculado:
@@ -27,3 +27,8 @@ Cuando un PR en `In Review` reciba comentarios de `CODEOWNERS` o falle `verify` 
 3. Sincroniza contra la rama base (`git fetch origin && git rebase origin/<RAMA_BASE>`), ejecuta `make verify` en local y confirma salida `0`.
 4. Sube los cambios (`git push`) y responde en el PR resumiendo las correcciones aplicadas.
 5. Tras el merge, elimina el worktree (`git worktree remove <RUTA>`) y la rama local (`git branch -d <RAMA>`).
+
+## Flujo C: Fallo en Produccion o en `main`
+1. Si `main` queda rojo, corrige o revierte el microcambio de inmediato; no acumules cambios.
+2. Crea un Issue para agregar una prueba de regresion y un control determinista al pipeline que impida la misma falla.
+3. Corrige con otro microcambio (1 commit, <= 250 deltas) con su Issue, revision y `make verify`.

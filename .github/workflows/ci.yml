@@ -111,42 +111,60 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Enforce microchange limit (<= 250 lines) with no-deltas-test support
+      - name: Enforce 1 commit, Conventional Commits ASCII and <= 250 deltas
         env:
           BASE_REF: ${{ github.base_ref }}
           HAS_LARGE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'allow-large-pr') }}
         run: |
-          TOTAL_LINES=0
+          COMMITS="$(git rev-list --no-merges --count "origin/$BASE_REF..HEAD")"
+          if [ "$COMMITS" -ne 1 ]; then echo "Error: el PR debe contener exactamente 1 commit (actual: $COMMITS)."; exit 1; fi
+          COMMIT_MSG="$(git log -1 --pretty=%B)"
+          SUBJECT="$(printf '%s\n' "$COMMIT_MSG" | head -n 1)"
+          if ! printf '%s' "$SUBJECT" | grep -qE '^(feat|fix|chore|docs|refactor|test|ci)(\([a-z0-9/-]+\))?: .+'; then
+            echo "Error: el asunto del commit no cumple Conventional Commits: $SUBJECT"; exit 1
+          fi
+          if printf '%s' "$COMMIT_MSG" | LC_ALL=C grep -qP '[^\x00-\x7F]'; then
+            echo "Error: el mensaje de commit debe ser 100% ASCII (estilo ASD-STE100)."; exit 1
+          fi
+          TOTAL_DELTAS=0
           while IFS=$'\t' read -r added deleted file; do
             [ -z "$file" ] && continue
-            case "$file" in
-              */package-lock.json|package-lock.json|*/pnpm-lock.yaml|pnpm-lock.yaml|*/yarn.lock|yarn.lock|*/uv.lock|uv.lock|*/poetry.lock|poetry.lock|*/go.sum|go.sum|*/Cargo.lock|Cargo.lock)
-                continue
-                ;;
-            esac
-            if [ "$added" = "-" ] || [ "$deleted" = "-" ]; then
-              continue
-            fi
-            TOTAL_LINES=$((TOTAL_LINES + added + deleted))
+            [ "$added" = "-" ] && continue
+            [ "$deleted" = "-" ] && continue
+            TOTAL_DELTAS=$((TOTAL_DELTAS + added + deleted))
           done < <(git diff --numstat "origin/$BASE_REF...HEAD")
-
-          echo "Total de lineas modificadas (excluyendo lockfiles): $TOTAL_LINES"
-          if [ "$TOTAL_LINES" -le 250 ]; then
-            echo "[OK] Microcambio valido ($TOTAL_LINES <= 250 lineas)."
-            exit 0
-          fi
-
-          COMMIT_MSGS="$(git log "origin/$BASE_REF..HEAD" --pretty=%B || true)"
-          if printf '%s' "$COMMIT_MSGS" | grep -qF "no-deltas-test"; then
-            echo "[EXCEPCION] $TOTAL_LINES lineas (> 250), omitido por marcador 'no-deltas-test' en commit."
-            exit 0
-          fi
-
-          if [ "$HAS_LARGE_LABEL" = "true" ]; then
-            echo "[EXCEPCION] $TOTAL_LINES lineas (> 250), omitido por etiqueta 'allow-large-pr'."
-            exit 0
-          fi
-
-          echo "Error: el PR modifica $TOTAL_LINES lineas (limite maximo: 250)."
+          echo "Total de deltas (todos los archivos de texto, incluidos lockfiles): $TOTAL_DELTAS"
+          if [ "$TOTAL_DELTAS" -le 250 ]; then echo "[OK] Microcambio valido ($TOTAL_DELTAS <= 250 deltas, 1 commit)."; exit 0; fi
+          if printf '%s' "$COMMIT_MSG" | grep -qF "no-deltas-test"; then echo "[EXCEPCION] $TOTAL_DELTAS deltas (> 250), omitido por marcador 'no-deltas-test' en commit."; exit 0; fi
+          if [ "$HAS_LARGE_LABEL" = "true" ]; then echo "[EXCEPCION] $TOTAL_DELTAS deltas (> 250), omitido por etiqueta 'allow-large-pr'."; exit 0; fi
+          echo "Error: el PR modifica $TOTAL_DELTAS deltas (limite maximo: 250)."
           echo "Divide el cambio en microcambios o, si esta autorizado por el Human Owner, usa 'no-deltas-test' en el commit o la etiqueta 'allow-large-pr'."
           exit 1
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan PR diff for sensitive files and hardcoded secrets
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          CHANGED_FILES="$(git diff --name-only --diff-filter=ACMR "origin/$BASE_REF...HEAD")"
+          FORBIDDEN_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -E '(^|/)\.env($|\.)|\.(pem|key|p12|pfx)$|(^|/)id_(rsa|ed25519)$' | grep -vE '\.env\.example$' || true)"
+          if [ -n "$FORBIDDEN_FILES" ]; then
+            echo "Error: se detectaron archivos sensibles prohibidos en el PR:"
+            printf '%s\n' "$FORBIDDEN_FILES"
+            exit 1
+          fi
+
+          ADDED_LINES="$(git diff -U0 "origin/$BASE_REF...HEAD" | grep -E '^\+[^+]' || true)"
+          SECRET_HITS="$(printf '%s\n' "$ADDED_LINES" | grep -E '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|(ghp|gho|ghu|ghs)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' || true)"
+          if [ -n "$SECRET_HITS" ]; then
+            echo "Error: se detectaron posibles secretos o llaves privadas en lineas agregadas."
+            exit 1
+          fi
+          echo "[OK] Sin archivos sensibles ni secretos detectados en el diff."

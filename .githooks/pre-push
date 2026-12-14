@@ -23,5 +23,25 @@ if [ "$HAS_PUSH_CONTENT" -eq 0 ]; then
   exit 0
 fi
 
+BASE_REF="$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null || true)"
+if [ -z "$BASE_REF" ] && git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null 2>&1; then BASE_REF="refs/remotes/origin/main"; fi
+if [ -n "$BASE_REF" ] && git rev-parse --verify --quiet "$BASE_REF" >/dev/null 2>&1; then
+  COMMITS="$(git rev-list --no-merges --count "$BASE_REF..HEAD")"
+  if [ "$COMMITS" -gt 1 ]; then echo "[Quality Gate] El cambio tiene $COMMITS commits. Maximo: 1 commit por PR."; exit 1; fi
+  DELTAS=0
+  while IFS="$(printf '\t')" read -r added deleted file; do
+    [ -z "$file" ] && continue
+    [ "$added" = "-" ] && continue
+    [ "$deleted" = "-" ] && continue
+    DELTAS=$((DELTAS + added + deleted))
+  done <<EOF
+$(git diff --numstat "$BASE_REF...HEAD")
+EOF
+  if [ "$DELTAS" -gt 250 ] && ! git log -1 --pretty=%B | grep -qF "no-deltas-test"; then
+    echo "[Quality Gate] El cambio tiene $DELTAS deltas. Maximo: 250 (o usa 'no-deltas-test' autorizado)."; exit 1
+  fi
+  echo "[Quality Gate] Microcambio valido ($DELTAS deltas, $COMMITS commit)."
+fi
+
 echo "[Quality Gate] Ejecutando 'make verify' antes de permitir git push..."
 make verify

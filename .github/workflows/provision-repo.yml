@@ -137,7 +137,8 @@ jobs:
                   "required_status_checks": [
                     { "context": "verify" },
                     { "context": "scope-lock-check" },
-                    { "context": "pr-size-check" }
+                    { "context": "pr-size-check" },
+                    { "context": "secret-scan" }
                   ]
                 }
               }

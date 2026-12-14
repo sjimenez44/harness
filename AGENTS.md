@@ -10,7 +10,7 @@ Este repositorio es operado de forma concurrente por multiples desarrolladores h
 - **Columnas del Board:** `Backlog` | `Ready` | `In Progress` | `In Review` | `Done`
 
 ## 2. Reglas Inquebrantables para Todos los Agentes
-1. **Skill Obligatoria:** Antes de crear ramas, modificar codigo o abrir PRs, debes leer y ejecutar paso a paso el protocolo en `.agents/skills/github-swarm-coordinator/SKILL.md`.
+1. **Skill Obligatoria:** Antes de crear ramas, modificar codigo o abrir PRs, debes leer `AGENTS.md`, `.agents/STACK.md` y ejecutar paso a paso el protocolo en `.agents/skills/core/github-swarm-coordinator/SKILL.md`.
 2. **Estado Dinamico en Vivo:** Nunca crees archivos locales de bloqueo o coordinacion (`.json`, `.lock`, etc.) dentro del repositorio. Todo el estado vivo, dependencias y asignacion de modulos reside exclusivamente en **GitHub Issues y el Project Board**.
 3. **Aislamiento de Espacio de Trabajo:** Cada desarrollador y su enjambre trabajan en su propio `git worktree` conectado a la rama vinculada del Issue (`gh issue develop <NUM> --checkout`).
 4. **Proteccion del Pipeline de CI (`Makefile` First):**
@@ -39,7 +39,15 @@ Este repositorio es operado de forma concurrente por multiples desarrolladores h
   - *Ejemplo:* `gh issue list --state open --label "in-progress" --json number,title,assignees --jq ".[] | \"\(.number): \(.title)\""`
 - **Normalizacion de rutas:** Escribe siempre las rutas de archivos en los Issues usando barras inclinadas (`/`, ej. `src/auth/service.ts`), nunca backslashes (`\`).
 
-## 4. Plantilla Estandar de Issue (Contrato entre Enjambres)
+## 4. Contexto de Agentes, Skills y Stack
+1. Lee siempre `AGENTS.md` y `.agents/STACK.md` antes de actuar.
+2. Carga las skills `core/` obligatorias para la tarea. Consulta el catalogo en `.agents/skills/README.md`.
+3. Carga solo las skills `project/` que correspondan al stack y al modulo activo.
+4. Si no existe skill aplicable, detente, reporta el vacio y propone una nueva skill al *Human Owner*.
+5. Prioridad ante conflicto: `AGENTS.md` > `.agents/STACK.md` > skill de proyecto > conveniencia local.
+6. Las skills de proyecto viven en `.agents/skills/project/` y son propiedad del repo; `harness-sync` no las sobrescribe.
+
+## 5. Plantilla Estandar de Issue (Contrato entre Enjambres)
 Todo Issue creado o actualizado debe mantener exactamente esta estructura para que otros enjambres puedan parsearlo:
 
 ```markdown

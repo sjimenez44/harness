@@ -18,12 +18,13 @@ Antes de aplicar cambios, protege explicitamente las personalizaciones del proye
 - **`Makefile`:** conserva los comandos nativos de `lint`, `test-unit`, `test-integration` y `build` del proyecto; solo agrega nuevos targets utilitarios si no existen.
 - **`.github/CODEOWNERS`:** conserva los equipos y usuarios asignados por modulo.
 - **`.github/workflows/ci.yml`:** conserva la configuracion de runtime/lenguaje (Node, Python, Go, etc.) en el job `verify`.
+- **`.agents/STACK.md` y `.agents/skills/project/*`:** son propiedad del proyecto; no los sobrescribas ni borres skills de stack.
 
 ## 3. Archivos Actualizables desde la Plantilla
 Sincroniza en una rama dedicada (`chore/harness-sync-<VERSION>`):
-- `.agents/skills/*`
+- `.agents/skills/core/*`, `.agents/skills/_template/*`, `.agents/skills/README.md`
 - `.claude/agents/*`, `.claude/skills/*`
-- `.opencode/agents/*`, `.opencode/opencode.json` (combinando permisos nuevos sin borrar permisos propios del proyecto)
+- `.opencode/agents/*`, `.opencode/opencode.json` (combina permisos nuevos sin borrar permisos propios del proyecto)
 - `.githooks/pre-push`, `.editorconfig`, `.gitattributes`
 - `.github/ISSUE_TEMPLATE/*`, `.github/pull_request_template.md`, `.github/workflows/pr-merged.yml` y el job `scope-lock-check` en `ci.yml`
 - Actualiza `HARNESS_VERSION` con la nueva version aplicada.

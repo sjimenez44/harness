@@ -1,0 +1,152 @@
+name: Provision New Harness Repo
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo_name:
+        description: Nombre del nuevo repositorio
+        required: true
+        type: string
+      org_or_owner:
+        description: Organizacion o usuario de GitHub destino
+        required: true
+        type: string
+      visibility:
+        description: Visibilidad del repositorio
+        required: true
+        default: private
+        type: choice
+        options:
+          - private
+          - internal
+          - public
+      base_branch:
+        description: Rama base del repositorio
+        required: true
+        default: main
+        type: string
+      team_slug:
+        description: Slug del equipo en la org para darle permiso push (opcional)
+        required: false
+        default: ""
+        type: string
+      create_project:
+        description: Crear GitHub Project Board y columnas Status automaticamente
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.HARNESS_ADMIN_TOKEN }}
+    steps:
+      - name: Validate admin token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Error: falta configurar el secret HARNESS_ADMIN_TOKEN en este repo plantilla."
+            exit 1
+          fi
+
+      - name: Checkout template repository
+        uses: actions/checkout@v4
+        with:
+          path: template
+
+      - name: Create target repository if missing
+        run: |
+          FULL_REPO="${{ inputs.org_or_owner }}/${{ inputs.repo_name }}"
+          if gh repo view "$FULL_REPO" >/dev/null 2>&1; then
+            echo "El repositorio $FULL_REPO ya existe. Se omitira la creacion."
+          else
+            gh repo create "$FULL_REPO" --${{ inputs.visibility }} --description "Repo inicializado desde Multi-Swarm Agent Harness"
+          fi
+
+      - name: Prepare target repository content
+        run: |
+          TARGET_DIR="$RUNNER_TEMP/target-repo"
+          mkdir -p "$TARGET_DIR"
+          tar -C template \
+            --exclude=".git" \
+            --exclude="scripts" \
+            --exclude=".github/workflows/provision-repo.yml" \
+            -cf - . | tar -C "$TARGET_DIR" -xf -
+
+          OWNER="${{ inputs.org_or_owner }}"
+          REPO="${{ inputs.repo_name }}"
+          BASE="${{ inputs.base_branch }}"
+
+          sed -i "s|<TU_ORG_O_USUARIO>|$OWNER|g" "$TARGET_DIR/AGENTS.md"
+          sed -i "s|<NOMBRE_REPO>|$REPO|g" "$TARGET_DIR/AGENTS.md"
+          sed -i "s|\*\*Rama Base:\*\* \`main\`|\*\*Rama Base:\*\* \`$BASE\`|g" "$TARGET_DIR/AGENTS.md"
+          sed -i "s|<TU_ORG_O_USUARIO>|$OWNER|g" "$TARGET_DIR/.github/CODEOWNERS"
+
+          if [ "$BASE" != "main" ]; then
+            sed -i "s|      - main|      - $BASE|g" "$TARGET_DIR/.github/workflows/ci.yml"
+            sed -i "s|      - main|      - $BASE|g" "$TARGET_DIR/.github/workflows/pr-merged.yml"
+          fi
+
+          if [ "${{ inputs.create_project }}" = "true" ]; then
+            chmod +x template/scripts/setup-github.sh
+            ./template/scripts/setup-github.sh --target "$TARGET_DIR" --owner "$OWNER" --repo "$REPO"
+          fi
+
+          cd "$TARGET_DIR"
+          git init -b "$BASE"
+          git config user.name "harness-provisioner[bot]"
+          git config user.email "harness-provisioner@users.noreply.github.com"
+          git add .
+          git update-index --chmod=+x .githooks/pre-push
+          git commit -m "chore: initialize multi-swarm agent harness"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${OWNER}/${REPO}.git"
+          git push -u origin "$BASE"
+
+      - name: Configure Branch Ruleset on base branch
+        run: |
+          FULL_REPO="${{ inputs.org_or_owner }}/${{ inputs.repo_name }}"
+          BASE="${{ inputs.base_branch }}"
+          PAYLOAD=$(cat <<EOF
+          {
+            "name": "harness-base-protection",
+            "target": "branch",
+            "enforcement": "active",
+            "conditions": {
+              "ref_name": {
+                "include": ["refs/heads/$BASE"],
+                "exclude": []
+              }
+            },
+            "rules": [
+              { "type": "deletion" },
+              { "type": "non_fast_forward" },
+              {
+                "type": "pull_request",
+                "parameters": {
+                  "required_approving_review_count": 1,
+                  "dismiss_stale_reviews_on_push": true,
+                  "require_code_owner_review": true,
+                  "require_last_push_approval": false,
+                  "required_review_thread_resolution": true
+                }
+              },
+              {
+                "type": "required_status_checks",
+                "parameters": {
+                  "strict_required_status_checks_policy": true,
+                  "required_status_checks": [
+                    { "context": "verify" },
+                    { "context": "scope-lock-check" }
+                  ]
+                }
+              }
+            ]
+          }
+          EOF
+          )
+          gh api -X POST "repos/$FULL_REPO/rulesets" --input - <<< "$PAYLOAD" || echo "Aviso: no se pudo aplicar Ruleset automaticamente (revisar plan/permisos)."
+
+      - name: Grant team access if requested
+        if: ${{ inputs.team_slug != '' }}
+        run: |
+          gh api -X PUT "orgs/${{ inputs.org_or_owner }}/teams/${{ inputs.team_slug }}/repos/${{ inputs.org_or_owner }}/${{ inputs.repo_name }}" -f permission=push

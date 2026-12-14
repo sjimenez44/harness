@@ -1,0 +1,98 @@
+name: CI Verify
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Configura aqui el runtime de tu proyecto antes de ejecutar make verify
+      # Ejemplo Node.js:
+      # - uses: actions/setup-node@v4
+      #   with:
+      #     node-version: 20
+
+      - name: Run local quality gate
+        run: make verify
+
+  scope-lock-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate PR Issue reference and Scope Lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          ISSUE_NUM="$(printf '%s' "$PR_BODY" | grep -oiE '(closes|fixes|resolves)[[:space:]]+#[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
+          if [ -z "$ISSUE_NUM" ]; then
+            echo "Error: el PR debe incluir 'Closes #<NUM>' (o Fixes/Resolves) en la descripcion."
+            exit 1
+          fi
+          echo "Issue vinculado: #$ISSUE_NUM"
+
+          ISSUE_BODY="$(gh issue view "$ISSUE_NUM" --repo "${{ github.repository }}" --json body --jq ".body")"
+          SCOPE_LINE="$(printf '%s\n' "$ISSUE_BODY" | grep -E 'Modulos / Paths autorizados:' | head -n 1 || true)"
+          if [ -z "$SCOPE_LINE" ]; then
+            echo "Error: el Issue #$ISSUE_NUM no tiene la linea 'Modulos / Paths autorizados:' en Scope Lock."
+            exit 1
+          fi
+
+          PATTERNS="$(printf '%s' "$SCOPE_LINE" | grep -oE '`[^`]+`' | tr -d '`')"
+          if [ -z "$PATTERNS" ]; then
+            echo "Error: no se encontraron rutas entre backticks en el Scope Lock del Issue #$ISSUE_NUM."
+            exit 1
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "Sin archivos modificados respecto a origin/$BASE_REF."
+            exit 0
+          fi
+
+          VIOLATIONS=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            MATCHED=0
+            while IFS= read -r pat; do
+              [ -z "$pat" ] && continue
+              # Normaliza /** a /* para matching con case en POSIX sh
+              CLEAN_PAT="${pat%/**}/*"
+              if [ "$pat" = "$CLEAN_PAT" ] || [[ "$pat" != *"/**" ]]; then
+                CLEAN_PAT="$pat"
+              fi
+              case "$file" in
+                $CLEAN_PAT)
+                  MATCHED=1
+                  break
+                  ;;
+              esac
+            done <<< "$PATTERNS"
+
+            if [ "$MATCHED" -eq 0 ]; then
+              echo "FUERA DE SCOPE: $file"
+              VIOLATIONS=1
+            fi
+          done <<< "$CHANGED_FILES"
+
+          if [ "$VIOLATIONS" -ne 0 ]; then
+            echo "Error: hay archivos modificados fuera del Scope Lock del Issue #$ISSUE_NUM."
+            exit 1
+          fi
+          echo "[OK] Todos los archivos cumplen el Scope Lock del Issue #$ISSUE_NUM."

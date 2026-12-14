@@ -1,0 +1,65 @@
+name: PR Merged Board Sync
+
+on:
+  pull_request:
+    types:
+      - closed
+    branches:
+      - main
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+jobs:
+  move-issue-to-done:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Clean label and move Project Board card to Done
+        env:
+          GH_TOKEN: ${{ secrets.HARNESS_PROJECT_TOKEN || github.token }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          ISSUE_NUM="$(printf '%s' "$PR_BODY" | grep -oiE '(closes|fixes|resolves)[[:space:]]+#[0-9]+' | grep -oE '[0-9]+' | head -n 1 || true)"
+          if [ -z "$ISSUE_NUM" ]; then
+            echo "No se encontro referencia a Issue en el PR. Nada que sincronizar."
+            exit 0
+          fi
+
+          gh issue edit "$ISSUE_NUM" --repo "${{ github.repository }}" --remove-label "in-progress" >/dev/null 2>&1 || true
+          echo "Etiqueta 'in-progress' removida del Issue #$ISSUE_NUM (si existia)."
+
+          if [ ! -f "AGENTS.md" ]; then
+            echo "No se encontro AGENTS.md. Omitiendo movimiento de Project Board."
+            exit 0
+          fi
+
+          OWNER="$(sed -n 's/.*\*\*Owner \/ Org:\*\* `\([^`]*\)`.*/\1/p' AGENTS.md | head -n 1)"
+          PROJECT_NUM="$(sed -n 's/.*\*\*Project Board Number:\*\* `\([^`]*\)`.*/\1/p' AGENTS.md | head -n 1)"
+
+          if ! [[ "$PROJECT_NUM" =~ ^[0-9]+$ ]] || [ -z "$OWNER" ]; then
+            echo "Project Board Number u Owner no configurados en AGENTS.md. Omitiendo."
+            exit 0
+          fi
+
+          PROJECT_ID="$(gh project view "$PROJECT_NUM" --owner "$OWNER" --format json --jq ".id" 2>/dev/null || true)"
+          if [ -z "$PROJECT_ID" ]; then
+            echo "Aviso: sin permisos para consultar el Project #$PROJECT_NUM (configura secret HARNESS_PROJECT_TOKEN)."
+            exit 0
+          fi
+
+          STATUS_FIELD_ID="$(gh project field-list "$PROJECT_NUM" --owner "$OWNER" --format json --jq '.fields[] | select(.name == "Status") | .id' | head -n 1)"
+          DONE_OPTION_ID="$(gh project field-list "$PROJECT_NUM" --owner "$OWNER" --format json --jq '.fields[] | select(.name == "Status") | .options[] | select(.name == "Done") | .id' | head -n 1)"
+          ITEM_ID="$(gh project item-list "$PROJECT_NUM" --owner "$OWNER" --limit 100 --format json --jq ".items[] | select(.content.number == $ISSUE_NUM) | .id" | head -n 1)"
+
+          if [ -n "$STATUS_FIELD_ID" ] && [ -n "$DONE_OPTION_ID" ] && [ -n "$ITEM_ID" ]; then
+            gh project item-edit --project-id "$PROJECT_ID" --id "$ITEM_ID" --field-id "$STATUS_FIELD_ID" --single-select-option-id "$DONE_OPTION_ID"
+            echo "[OK] Issue #$ISSUE_NUM movido a Done en Project #$PROJECT_NUM."
+          else
+            echo "Aviso: no se encontro el item del Issue #$ISSUE_NUM o la columna Done en Project #$PROJECT_NUM."
+          fi

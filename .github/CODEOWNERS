@@ -1,0 +1,20 @@
+# Configuracion de propietarios obligatorios para revision en Pull Requests.
+# Reemplaza @<TU_ORG_O_USUARIO> con los usuarios o equipos de GitHub autorizados.
+# En GitHub, habilita "Require review from Code Owners" en Branch Protection Rules.
+
+# Archivos criticos del harness (solo maintainers / human owners autorizados)
+/AGENTS.md                      @<TU_ORG_O_USUARIO>
+/CLAUDE.md                      @<TU_ORG_O_USUARIO>
+/HARNESS_VERSION                @<TU_ORG_O_USUARIO>
+/Makefile                       @<TU_ORG_O_USUARIO>
+/.githooks/                     @<TU_ORG_O_USUARIO>
+/.agents/                       @<TU_ORG_O_USUARIO>
+/.claude/                       @<TU_ORG_O_USUARIO>
+/.opencode/                     @<TU_ORG_O_USUARIO>
+/.github/                       @<TU_ORG_O_USUARIO>
+
+# Ejemplos por modulo o archivo especifico (descomenta y adapta segun tu proyecto):
+# /src/auth/                    @equipo-seguridad
+# /src/db/migrations/           @tech-lead
+# /package.json                 @tech-lead
+# /pyproject.toml               @tech-lead

@@ -1,0 +1,50 @@
+# Protocolo Operativo Multi-Enjambre (AGENTS.md)
+
+Este repositorio es operado de forma concurrente por multiples desarrolladores humanos, cada uno dirigiendo su propio enjambre de agentes de IA (**Claude Code**, **OpenCode**, **Grok Bot**).
+
+## 1. Configuracion del Plano de Control (GitHub)
+- **Owner / Org:** `<TU_ORG_O_USUARIO>`
+- **Repositorio:** `<NOMBRE_REPO>`
+- **Rama Base:** `main`
+- **Project Board Number:** `<NUMERO_DEL_PROJECT>`
+- **Columnas del Board:** `Backlog` | `Ready` | `In Progress` | `In Review` | `Done`
+
+## 2. Reglas Inquebrantables para Todos los Agentes
+1. **Skill Obligatoria:** Antes de crear ramas, modificar codigo o abrir PRs, debes leer y ejecutar paso a paso el protocolo en `.agents/skills/github-swarm-coordinator/SKILL.md`.
+2. **Estado Dinamico en Vivo:** Nunca crees archivos locales de bloqueo o coordinacion (`.json`, `.lock`, etc.) dentro del repositorio. Todo el estado vivo, dependencias y asignacion de modulos reside exclusivamente en **GitHub Issues y el Project Board**.
+3. **Aislamiento de Espacio de Trabajo:** Cada desarrollador y su enjambre trabajan en su propio `git worktree` conectado a la rama vinculada del Issue (`gh issue develop <NUM> --checkout`).
+4. **Proteccion del Pipeline de CI (`Makefile` First):**
+   - Esta **prohibido** ejecutar `git push` o crear un Pull Request sin antes pasar `make verify` en local con codigo de salida `0`.
+   - Durante el desarrollo iterativo usa `make lint` y `make test-unit`. Nunca invoques herramientas de test/build directamente si existe un target equivalente en el `Makefile`.
+   - Si los tests fallan mas de **3 veces consecutivas** en el mismo problema, detente y escala a tu *Human Owner*.
+5. **Proteccion de Archivos Raiz Compartidos:**
+   - Modificaciones a manifiestos o configuracion global (`Makefile`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, etc.) requieren declaracion explicita en el `Scope Lock` y aprobacion previa del *Human Owner* para evitar colisiones entre enjambres.
+
+## 3. Compatibilidad Multiplataforma (Windows / Linux)
+- **Deteccion de entorno:** Verifica si estas en Windows (`OS=Windows_NT`) o Linux/macOS antes de construir comandos complejos de shell.
+- **Consultas JSON en `gh`:** Usa siempre el flag `--jq` integrado dentro del binario `gh` (funciona en Windows y Linux sin instalar `jq` externo):
+  - *Ejemplo:* `gh issue list --state open --label "in-progress" --json number,title,assignees --jq ".[] | \"\(.number): \(.title)\""`
+- **Normalizacion de rutas:** Escribe siempre las rutas de archivos en los Issues usando barras inclinadas (`/`, ej. `src/auth/service.ts`), nunca backslashes (`\`).
+
+## 4. Plantilla Estandar de Issue (Contrato entre Enjambres)
+Todo Issue creado o actualizado debe mantener exactamente esta estructura para que otros enjambres puedan parsearlo:
+
+```markdown
+## Contexto Tecnico y Objetivo
+[Descripcion detallada del problema, comportamiento esperado y arquitectura involucrada]
+
+## Scope Lock (Mapa de Impacto)
+- **Modulos / Paths autorizados:** `src/modulo/*`, `src/archivo.ts`
+- **Contratos compartidos modificados:** `None` / `[Nombre de interfaz/esquema]`
+
+## Criterios de Aceptacion (Verificables)
+- [ ] **AC-1:** [Comportamiento especifico y comprobable mediante test]
+- [ ] **AC-2:** [Manejo de casos borde / errores]
+- [ ] **AC-3:** `make verify` ejecutado con exito (lint, unit, integration y build).
+
+## Grafo de Dependencias y Responsable
+- **Human Owner:** @usuario-github
+- **Parent Issue:** #<NUM> (o `None`)
+- **Blocked by:** #<NUM> (o `None`)
+- **Blocking:** #<NUM> (o `None`)
+```

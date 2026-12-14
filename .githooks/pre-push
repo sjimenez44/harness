@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+HAS_PUSH_CONTENT=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" != "$ZERO_SHA" ]; then
+    HAS_PUSH_CONTENT=1
+  fi
+done
+
+if [ "$HAS_PUSH_CONTENT" -eq 0 ]; then
+  echo "[Quality Gate] Borrado de rama detectado. Omitiendo make verify."
+  exit 0
+fi
+
+echo "[Quality Gate] Ejecutando 'make verify' antes de permitir git push..."
+make verify

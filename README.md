@@ -8,7 +8,7 @@ Este harness desacopla las reglas operativas del cliente de IA, del lenguaje del
 
 1. **Plano de Control Dinamico (GitHub Issues + Project Board):** Cero archivos estaticos de bloqueo en Git. El estado vivo, las dependencias (`Parent` / `Sub-issue` / `Blocked by` / `Blocking`), el *Human Owner* y el `Scope Lock` de archivos se consultan y mutan en tiempo real mediante `gh`.
 2. **Quality Gate Local (`Makefile` + `.githooks/pre-push`):** Protege el pipeline de CI/CD exigiendo validacion local (`make verify`) antes de permitir cualquier `git push` o apertura de Pull Request.
-3. **Estandar Agnostico (`AGENTS.md` + `.agents/skills/`):** Unico nucleo de instrucciones compartido por Claude Code, OpenCode y Grok Bot sin depender de symlinks incompatibles con Windows.
+3. **Estandar Agnostico (`AGENTS.md` + `.agents/STACK.md` + `.agents/skills/`):** Unico nucleo de instrucciones compartido por Claude Code, OpenCode y Grok Bot, con skills core y skills de proyecto enchufables segun el stack.
 
 ---
 
@@ -32,35 +32,39 @@ Este harness desacopla las reglas operativas del cliente de IA, del lenguaje del
 |   |   +-- swarm-task.md                              # Plantilla oficial de Issue para humanos y agentes
 |   +-- pull_request_template.md                       # Checklist obligatorio para Pull Requests
 |   +-- workflows/
-|       +-- ci.yml                                     # Pipeline remoto: verify, scope-lock-check, pr-size-check (1 commit, <=250 deltas) y secret-scan
+|       +-- ci.yml                                     # Pipeline: verify, scope-lock-check, pr-size-check, secret-scan y skills-check
 |       +-- pr-merged.yml                              # Mueve Issue a Done y limpia label al mergear PR
 |       +-- provision-repo.yml                         # Self-service (solo en plantilla, NO se copia a repos nuevos)
 +-- .agents/
+|   +-- STACK.md                                       # Perfil del stack (propiedad del repo, no se sincroniza)
 |   +-- skills/
-|       +-- github-swarm-coordinator/
-|       |   +-- SKILL.md                               # Protocolo paso a paso de coordinacion en GitHub
-|       +-- swarm-triage/
-|       |   +-- SKILL.md                               # Desbloqueo de Issues y respuesta a feedback de PR/CI
-|       +-- harness-sync/
-|           +-- SKILL.md                               # Actualizacion segura usando HARNESS_VERSION
+|       +-- README.md                                  # Catalogo y reglas de carga de skills
+|       +-- _template/SKILL.md                         # Plantilla para nuevas skills
+|       +-- core/                                      # Skills sincronizadas desde la plantilla
+|       |   +-- github-swarm-coordinator/SKILL.md      # Coordinacion en GitHub
+|       |   +-- swarm-triage/SKILL.md                  # Desbloqueo y feedback de PR/CI
+|       |   +-- harness-sync/SKILL.md                  # Actualizacion usando HARNESS_VERSION
+|       |   +-- microchange-delivery/SKILL.md          # 1 commit, <=250 deltas, Trunk-Based
+|       |   +-- security-baseline/SKILL.md             # Secretos, permisos y contenido no confiable
+|       |   +-- testing-baseline/SKILL.md              # Pruebas deterministicas
+|       |   +-- docs-asd-ste100/SKILL.md               # Redaccion ASCII y Conventional Commits
+|       |   +-- stack-onboarding/SKILL.md              # Detecta stack y propone skills de proyecto
+|       +-- project/                                   # Skills de stack (propiedad del repo)
+|           +-- README.md                              # Catalogo local y guia de creacion
 +-- .claude/
-|   +-- skills/
-|   |   +-- github-swarm-coordinator/
-|   |   |   +-- SKILL.md                               # Puntero de skill para Claude Code
-|   |   +-- swarm-triage/
-|   |   |   +-- SKILL.md                               # Puntero de skill para Claude Code
-|   |   +-- harness-sync/
-|   |       +-- SKILL.md                               # Puntero de skill para Claude Code
+|   +-- skills/                                        # Punteros a skills core para Claude Code
 |   +-- agents/
 |       +-- issue-architect.md                         # Subagente: define issues, scope lock y dependencias
 |       +-- ac-verifier.md                             # Subagente: audita scope lock, ACs y make verify
 |       +-- contract-reviewer.md                       # Subagente: audita seguridad, calidad y contratos
+|       +-- stack-scout.md                             # Subagente: detecta stack y propone skills
 +-- .opencode/
 |   +-- opencode.json                                  # Permisos de shell e instrucciones para OpenCode
 |   +-- agents/
 |       +-- issue-architect.md                         # Subagente adaptado a OpenCode
 |       +-- ac-verifier.md                             # Subagente adaptado a OpenCode
 |       +-- contract-reviewer.md                       # Subagente adaptado a OpenCode
+|       +-- stack-scout.md                             # Subagente adaptado a OpenCode
 +-- scripts/                                           # Solo en este repo plantilla (NO se copia a repos nuevos)
     +-- new-repo.ps1 / new-repo.sh                     # Genera un repo nuevo desde la plantilla y reemplaza valores
     +-- setup-github.ps1 / setup-github.sh             # Configura labels de Issues y columnas Status del Board
@@ -86,7 +90,7 @@ Tienes dos formas de crear un repo nuevo (en ambos casos `scripts/` y `provision
 #### Opcion A: Pipeline Self-Service en GitHub Actions (sin clonar nada)
 1. Configura el secret `HARNESS_ADMIN_TOKEN` en este repositorio plantilla (GitHub App token o PAT con permisos de `repo`, `project` y `admin:org` si aplica).
 2. Ve a **Actions -> Provision New Harness Repo -> Run workflow** y llena `repo_name`, `org_or_owner`, `visibility`, `base_branch` y `team_slug`.
-3. El workflow crea el repo, copia la plantilla limpia, crea labels y Project Board con las 5 columnas `Status`, y activa el Branch Ruleset (`verify`, `scope-lock-check`, `pr-size-check`, `secret-scan` y `CODEOWNERS`).
+3. El workflow crea el repo, copia la plantilla limpia, crea labels y Project Board con las 5 columnas `Status`, y activa el Branch Ruleset (`verify`, `scope-lock-check`, `pr-size-check`, `secret-scan`, `skills-check` y `CODEOWNERS`).
 4. Opcional: en el repo nuevo, agrega el secret `HARNESS_PROJECT_TOKEN` si deseas que `pr-merged.yml` mueva tarjetas de Project a `Done` automaticamente.
 
 #### Opcion B: Scripts locales desde esta plantilla
@@ -107,7 +111,9 @@ Si prefieres configurar manualmente (o si usaste "Use this template" en GitHub):
 1. Abre **`AGENTS.md`** y reemplaza `<TU_ORG_O_USUARIO>`, `<NOMBRE_REPO>`, `Rama Base` y `<NUMERO_DEL_PROJECT>`.
 2. Revisa **`.github/CODEOWNERS`** para definir que usuarios/equipos aprueban cambios en archivos criticos o modulos.
 3. Abre **`Makefile`** y reemplaza los comandos placeholder en `lint`, `test-unit`, `test-integration` y `build` con los comandos nativos de tu proyecto.
-4. Revisa **`.github/workflows/ci.yml`** para agregar el setup de tu runtime (Node, Python, Go, etc.) antes de `make verify`.
+4. Completa **`.agents/STACK.md`** con lenguaje, runtime, framework, pruebas, datos y limites del proyecto. Usa la skill `stack-onboarding` o el subagente `stack-scout` para proponerlo.
+5. Agrega skills especificas del stack en **`.agents/skills/project/<nombre>/SKILL.md`** usando `.agents/skills/_template/SKILL.md`; `harness-sync` no las sobrescribe.
+6. Revisa **`.github/workflows/ci.yml`** para agregar el setup de tu runtime (Node, Python, Go, etc.) antes de `make verify`.
 
 ### 3. Crear etiquetas en GitHub y registrar hooks (si no usaste setup-github)
 Ejecuta una unica vez desde la raiz del repositorio:
@@ -159,5 +165,5 @@ make check-env
 Si utilizas **Grok Bot** para orquestar tus agentes CLI, agrega lo siguiente al *System Prompt* de tus bots:
 
 ```text
-Lee AGENTS.md en la raiz del repositorio y ejecuta obligatoriamente el protocolo en .agents/skills/github-swarm-coordinator/SKILL.md. Usa exclusivamente `gh` (con `--jq` nativo) para consultar bloqueos, verificar colisiones de Scope Lock y actualizar el GitHub Project Board. Ejecuta `make verify` antes de cualquier `git push` o PR, y escala al Human Owner ante bloqueos, colisiones de archivos o 3 fallos consecutivos de tests.
+Lee AGENTS.md y .agents/STACK.md en la raiz del repositorio y ejecuta obligatoriamente el protocolo en .agents/skills/core/github-swarm-coordinator/SKILL.md. Usa exclusivamente `gh` (con `--jq` nativo) para consultar bloqueos, verificar colisiones de Scope Lock y actualizar el GitHub Project Board. Ejecuta `make verify` antes de cualquier `git push` o PR, y escala al Human Owner ante bloqueos, colisiones de archivos o 3 fallos consecutivos de tests.
 ```

@@ -168,3 +168,40 @@ jobs:
             exit 1
           fi
           echo "[OK] Sin archivos sensibles ni secretos detectados en el diff."
+
+  skills-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate core skills, pointers and catalog
+        run: |
+          if grep -rInP '[^\x00-\x7F]' .agents/skills .claude/skills .claude/agents .opencode/agents; then
+            echo "Error: skills y agentes deben ser 100% ASCII."
+            exit 1
+          fi
+          for skill in .agents/skills/core/*/SKILL.md; do
+            name="$(basename "$(dirname "$skill")")"
+            if ! grep -qE "^name: $name$" "$skill" || ! grep -qE '^description: .+' "$skill"; then
+              echo "Error: frontmatter invalido en $skill"
+              exit 1
+            fi
+            if [ ! -f ".claude/skills/$name/SKILL.md" ]; then
+              echo "Error: falta puntero .claude/skills/$name/SKILL.md"
+              exit 1
+            fi
+            if ! grep -qF "\`$name\`:" .agents/skills/README.md; then
+              echo "Error: skill $name no aparece en el catalogo .agents/skills/README.md"
+              exit 1
+            fi
+          done
+          for skill in .agents/skills/project/*/SKILL.md; do
+            [ -f "$skill" ] || continue
+            name="$(basename "$(dirname "$skill")")"
+            if ! grep -qE "^name: $name$" "$skill" || ! grep -qE '^description: .+' "$skill"; then
+              echo "Error: frontmatter invalido en $skill"
+              exit 1
+            fi
+          done
+          echo "[OK] Skills y agentes validados."

@@ -138,7 +138,8 @@ jobs:
                     { "context": "verify" },
                     { "context": "scope-lock-check" },
                     { "context": "pr-size-check" },
-                    { "context": "secret-scan" }
+                    { "context": "secret-scan" },
+                    { "context": "skills-check" }
                   ]
                 }
               }

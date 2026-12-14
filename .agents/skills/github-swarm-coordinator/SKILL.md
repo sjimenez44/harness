@@ -10,7 +10,7 @@ Cuando un humano solicite una funcionalidad o cambio:
 1. Analiza el codigo afectado y divide obligatoriamente en un **Parent Issue** y **Sub-issues** atomicos (para PRs cortos) si se cumple cualquiera de estas condiciones:
    - La tarea toca mas de 1 modulo o capa independiente (ej. BD/esquema, API/logica, UI).
    - Se modifican contratos compartidos junto con sus consumidores (crea primero un Sub-issue corto solo para el contrato y enlaza los consumidores en paralelo con `Blocked by`).
-   - El alcance supera 5 Criterios de Aceptacion (`AC`) o mas de 2 directorios en `Scope Lock`.
+   - El alcance supera 5 Criterios de Aceptacion (`AC`), mas de 2 directorios en `Scope Lock`, o se estima que supere **250 lineas modificadas** (presupuesto de microcambio).
 2. Verifica en GitHub si existen issues abiertos (`gh issue list --state open --json number,title,body,assignees`) que toquen los mismos modulos para enlazar dependencias (`Blocked by` / `Blocking`).
 3. Crea el Issue con `gh issue create` respetando la **Plantilla Estandar de Issue** de `AGENTS.md`:
    - Descripcion tecnica detallada.

@@ -62,6 +62,7 @@ gh label create "in-progress" --repo "$OWNER/$REPO" --color "FBCA04" --descripti
 gh label create "blocked"     --repo "$OWNER/$REPO" --color "D93F0B" --description "Bloqueado por dependencia de otro Issue" --force >/dev/null
 gh label create "ready"       --repo "$OWNER/$REPO" --color "0E8A16" --description "Issue listo para ser tomado por un enjambre" --force >/dev/null
 gh label create "in-review"   --repo "$OWNER/$REPO" --color "1D76DB" --description "PR abierto en revision" --force >/dev/null
+gh label create "allow-large-pr" --repo "$OWNER/$REPO" --color "5319E7" --description "Excepcion autorizada para PRs de mas de 250 lineas" --force >/dev/null
 
 echo "[3/4] Configurando GitHub Project Board y columnas Status..."
 if [[ -z "$PROJECT_NUMBER" ]]; then

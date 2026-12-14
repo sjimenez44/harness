@@ -41,7 +41,8 @@ $Labels = @(
     @{ Name = "in-progress"; Color = "FBCA04"; Desc = "Enjambre ejecutando tarea activamente" },
     @{ Name = "blocked";     Color = "D93F0B"; Desc = "Bloqueado por dependencia de otro Issue" },
     @{ Name = "ready";       Color = "0E8A16"; Desc = "Issue listo para ser tomado por un enjambre" },
-    @{ Name = "in-review";   Color = "1D76DB"; Desc = "PR abierto en revision" }
+    @{ Name = "in-review";   Color = "1D76DB"; Desc = "PR abierto en revision" },
+    @{ Name = "allow-large-pr"; Color = "5319E7"; Desc = "Excepcion autorizada para PRs de mas de 250 lineas" }
 )
 foreach ($L in $Labels) {
     gh label create $L.Name --repo "$Owner/$Repo" --color $L.Color --description $L.Desc --force | Out-Null

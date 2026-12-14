@@ -15,7 +15,7 @@ Asegurate de tener instalados `git`, `make` y `gh` (GitHub CLI autenticado con p
 ## 2. Reglas antes de escribir codigo
 1. **Todo cambio requiere un Issue:** abre o toma un Issue en estado `Ready` usando la plantilla oficial (`Swarm Task`).
 2. **Respeta el `Scope Lock`:** solo modifica los archivos o rutas declarados en la seccion `Modulos / Paths autorizados` del Issue. Si necesitas ampliar el alcance, actualiza el Issue y verifica que no choque con otros Issues etiquetados como `in-progress`.
-3. **Tareas chicas y atomicas:** si un cambio toca mas de 1 modulo/capa, mezcla contratos compartidos con consumidores o supera 5 Criterios de Aceptacion (`AC`), dividelo en un `Parent Issue` y `Sub-issues`.
+3. **Tareas chicas y microcambios (<= 250 lineas):** manten cada PR debajo de **250 lineas modificadas** (excluyendo lockfiles). Si un cambio toca mas de 1 modulo/capa, mezcla contratos compartidos con consumidores o supera 5 `AC`, dividelo en un `Parent Issue` y `Sub-issues`. Para excepciones justificadas (ej. migraciones), usa `no-deltas-test` en el mensaje de commit o la etiqueta `allow-large-pr` previa aprobacion de un maintainer.
 4. **Verifica bloqueos:** si el Issue tiene dependencias abiertas en `Blocked by`, no inicies implementacion hasta que esten cerradas.
 
 ## 3. Flujo de trabajo recomendado

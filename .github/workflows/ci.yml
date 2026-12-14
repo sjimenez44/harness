@@ -2,6 +2,12 @@ name: CI Verify
 
 on:
   pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
     branches:
       - main
 
@@ -96,3 +102,51 @@ jobs:
             exit 1
           fi
           echo "[OK] Todos los archivos cumplen el Scope Lock del Issue #$ISSUE_NUM."
+
+  pr-size-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce microchange limit (<= 250 lines) with no-deltas-test support
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HAS_LARGE_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'allow-large-pr') }}
+        run: |
+          TOTAL_LINES=0
+          while IFS=$'\t' read -r added deleted file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              */package-lock.json|package-lock.json|*/pnpm-lock.yaml|pnpm-lock.yaml|*/yarn.lock|yarn.lock|*/uv.lock|uv.lock|*/poetry.lock|poetry.lock|*/go.sum|go.sum|*/Cargo.lock|Cargo.lock)
+                continue
+                ;;
+            esac
+            if [ "$added" = "-" ] || [ "$deleted" = "-" ]; then
+              continue
+            fi
+            TOTAL_LINES=$((TOTAL_LINES + added + deleted))
+          done < <(git diff --numstat "origin/$BASE_REF...HEAD")
+
+          echo "Total de lineas modificadas (excluyendo lockfiles): $TOTAL_LINES"
+          if [ "$TOTAL_LINES" -le 250 ]; then
+            echo "[OK] Microcambio valido ($TOTAL_LINES <= 250 lineas)."
+            exit 0
+          fi
+
+          COMMIT_MSGS="$(git log "origin/$BASE_REF..HEAD" --pretty=%B || true)"
+          if printf '%s' "$COMMIT_MSGS" | grep -qF "no-deltas-test"; then
+            echo "[EXCEPCION] $TOTAL_LINES lineas (> 250), omitido por marcador 'no-deltas-test' en commit."
+            exit 0
+          fi
+
+          if [ "$HAS_LARGE_LABEL" = "true" ]; then
+            echo "[EXCEPCION] $TOTAL_LINES lineas (> 250), omitido por etiqueta 'allow-large-pr'."
+            exit 0
+          fi
+
+          echo "Error: el PR modifica $TOTAL_LINES lineas (limite maximo: 250)."
+          echo "Divide el cambio en microcambios o, si esta autorizado por el Human Owner, usa 'no-deltas-test' en el commit o la etiqueta 'allow-large-pr'."
+          exit 1

@@ -32,7 +32,7 @@ Este harness desacopla las reglas operativas del cliente de IA, del lenguaje del
 |   |   +-- swarm-task.md                              # Plantilla oficial de Issue para humanos y agentes
 |   +-- pull_request_template.md                       # Checklist obligatorio para Pull Requests
 |   +-- workflows/
-|       +-- ci.yml                                     # Pipeline remoto de CI: verify + scope-lock-check
+|       +-- ci.yml                                     # Pipeline remoto de CI: verify, scope-lock-check y pr-size-check
 |       +-- pr-merged.yml                              # Mueve Issue a Done y limpia label al mergear PR
 |       +-- provision-repo.yml                         # Self-service (solo en plantilla, NO se copia a repos nuevos)
 +-- .agents/
@@ -86,7 +86,7 @@ Tienes dos formas de crear un repo nuevo (en ambos casos `scripts/` y `provision
 #### Opcion A: Pipeline Self-Service en GitHub Actions (sin clonar nada)
 1. Configura el secret `HARNESS_ADMIN_TOKEN` en este repositorio plantilla (GitHub App token o PAT con permisos de `repo`, `project` y `admin:org` si aplica).
 2. Ve a **Actions -> Provision New Harness Repo -> Run workflow** y llena `repo_name`, `org_or_owner`, `visibility`, `base_branch` y `team_slug`.
-3. El workflow crea el repo, copia la plantilla limpia, crea labels y Project Board con las 5 columnas `Status`, y activa el Branch Ruleset (`verify`, `scope-lock-check` y `CODEOWNERS`).
+3. El workflow crea el repo, copia la plantilla limpia, crea labels y Project Board con las 5 columnas `Status`, y activa el Branch Ruleset (`verify`, `scope-lock-check`, `pr-size-check` y `CODEOWNERS`).
 4. Opcional: en el repo nuevo, agrega el secret `HARNESS_PROJECT_TOKEN` si deseas que `pr-merged.yml` mueva tarjetas de Project a `Done` automaticamente.
 
 #### Opcion B: Scripts locales desde esta plantilla
@@ -118,6 +118,7 @@ gh label create "in-progress" --color "FBCA04" --description "Enjambre ejecutand
 gh label create "blocked" --color "D93F0B" --description "Bloqueado por dependencia de otro Issue"
 gh label create "ready" --color "0E8A16" --description "Issue listo para ser tomado por un enjambre"
 gh label create "in-review" --color "1D76DB" --description "PR abierto en revision"
+gh label create "allow-large-pr" --color "5319E7" --description "Excepcion autorizada para PRs de mas de 250 lineas"
 
 # 2. Registrar permisos ejecutables del Git Hook para Linux y Windows
 git add .

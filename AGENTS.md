@@ -19,6 +19,10 @@ Este repositorio es operado de forma concurrente por multiples desarrolladores h
    - Si los tests fallan mas de **3 veces consecutivas** en el mismo problema, detente y escala a tu *Human Owner*.
 5. **Proteccion de Archivos Raiz Compartidos:**
    - Modificaciones a manifiestos o configuracion global (`Makefile`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, etc.) requieren declaracion explicita en el `Scope Lock` y aprobacion previa del *Human Owner* para evitar colisiones entre enjambres.
+6. **Limite de Microcambios (<= 250 lineas por PR):**
+   - Cada PR debe mantenerse acotado a un maximo de **250 lineas modificadas** (`agregadas + eliminadas`, excluyendo lockfiles autogenerados) para facilitar la revision y evitar conflictos.
+   - Si una tarea supera 250 lineas, dividela en `Sub-issues` encadenados con `Blocked by`.
+   - Excepcion (`no-deltas-test`): solo cuando el *Human Owner* autorice explicitamente un cambio grande (ej. migracion o refactor mecanico), se permite incluir `no-deltas-test` en el mensaje de commit o la etiqueta `allow-large-pr` en el PR. **Los agentes tienen prohibido agregar `no-deltas-test` por iniciativa propia.**
 
 ## 3. Compatibilidad Multiplataforma (Windows / Linux)
 - **Deteccion de entorno:** Verifica si estas en Windows (`OS=Windows_NT`) o Linux/macOS antes de construir comandos complejos de shell.

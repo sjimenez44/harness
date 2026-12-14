@@ -136,7 +136,8 @@ jobs:
                   "strict_required_status_checks_policy": true,
                   "required_status_checks": [
                     { "context": "verify" },
-                    { "context": "scope-lock-check" }
+                    { "context": "scope-lock-check" },
+                    { "context": "pr-size-check" }
                   ]
                 }
               }
